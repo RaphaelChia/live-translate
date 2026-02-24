@@ -69,7 +69,8 @@ def _transcription_worker(
             )
             latency = time.perf_counter() - task.captured_at
             if text:
-                print(f"[{task.timestamp}] {text} (latency={latency:.2f}s)")
+                # print(f"[{task.timestamp}] {text} (latency={latency:.2f}s)")
+                print(f"[{task.timestamp}] {text}")
             else:
                 print(f"[{task.timestamp}] (no speech recognized, latency={latency:.2f}s)")
         except Exception as exc:
@@ -177,10 +178,10 @@ def live_transcribe_loop(
                     timestamp = datetime.now().strftime("%H:%M:%S")
                     chunk_rms = rms(chunk)
                     channel_levels = rms_per_channel(chunk)
-                    if chunk_rms < silence_rms_threshold:
-                        levels = ", ".join(f"ch{idx + 1}={value:.4f}" for idx, value in enumerate(channel_levels))
-                        print(f"[{timestamp}] (silence, rms={chunk_rms:.5f}, {levels})")
-                    else:
+                    # if chunk_rms < silence_rms_threshold:
+                    #     levels = ", ".join(f"ch{idx + 1}={value:.4f}" for idx, value in enumerate(channel_levels))
+                    #     print(f"[{timestamp}] (silence, rms={chunk_rms:.5f}, {levels})")
+                    if chunk_rms >= silence_rms_threshold:
                         task = ChunkTask(
                             timestamp=timestamp,
                             captured_at=time.perf_counter(),
