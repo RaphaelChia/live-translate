@@ -28,6 +28,13 @@ class ChunkTask:
 
 
 @dataclass
+class FlushTask:
+    chunk_index: int
+    timestamp: str
+    captured_at: float
+
+
+@dataclass
 class StitchingConfig:
     enabled: bool
     commit_lag_chunks: int
@@ -126,8 +133,8 @@ class BoundaryStitcher:
 
 
 def _enqueue_with_drop_oldest(
-    chunk_queue: queue.Queue[ChunkTask],
-    task: ChunkTask,
+    chunk_queue: queue.Queue[ChunkTask | FlushTask],
+    task: ChunkTask | FlushTask,
     drop_policy: str,
 ) -> None:
     if drop_policy != "drop_oldest":
@@ -145,7 +152,7 @@ def _enqueue_with_drop_oldest(
 
 def _transcription_worker(
     *,
-    chunk_queue: queue.Queue[ChunkTask | None],
+    chunk_queue: queue.Queue[ChunkTask | FlushTask | None],
     sample_rate_hz: int,
     whisper_cpp_dir: str | Path,
     model_path: str | Path,
@@ -173,6 +180,13 @@ def _transcription_worker(
         task = chunk_queue.get()
         if task is None:
             break
+        if isinstance(task, FlushTask):
+            if stitching.enabled:
+                lines = stitcher.flush_all()
+                for line in lines:
+                    latency = time.perf_counter() - task.captured_at
+                    print(f"[{task.timestamp}] {line} (silence-flush, latency={latency:.2f}s)")
+            continue
 
         try:
             if rolling_backend is not None:
@@ -244,6 +258,7 @@ def live_transcribe_loop(
     transcription_backend: str = "chunk_cli",
     context_window_seconds: float = 20.0,
     context_prompt_chars: int = 200,
+    stitching_flush_on_silence_ms: int = 900,
 ) -> None:
     if overlap_seconds >= chunk_seconds:
         raise ValueError("overlap_seconds must be smaller than chunk_seconds")
@@ -259,6 +274,8 @@ def live_transcribe_loop(
         raise ValueError("context_window_seconds must be > 0")
     if context_prompt_chars < 0:
         raise ValueError("context_prompt_chars must be >= 0")
+    if stitching_flush_on_silence_ms < 0:
+        raise ValueError("stitching_flush_on_silence_ms must be >= 0")
 
     stitching_cfg = StitchingConfig(
         enabled=stitching_enabled,
@@ -276,7 +293,7 @@ def live_transcribe_loop(
     max_ring_frames = max(chunk_frames * 3, chunk_frames + step_frames)
 
     raw_queue: queue.Queue[np.ndarray] = queue.Queue(maxsize=max_queue_chunks * 20)
-    chunk_queue: queue.Queue[ChunkTask | None] = queue.Queue(maxsize=max_queue_chunks)
+    chunk_queue: queue.Queue[ChunkTask | FlushTask | None] = queue.Queue(maxsize=max_queue_chunks)
 
     workers: list[threading.Thread] = []
     for idx in range(inference_workers):
@@ -317,6 +334,8 @@ def live_transcribe_loop(
     frames_since_emit = 0
     iteration = 0
     total_frames_seen = 0
+    silence_frames_since_speech = 0
+    silence_flush_sent = False
 
     try:
         with sd.InputStream(
@@ -352,6 +371,8 @@ def live_transcribe_loop(
                     #     levels = ", ".join(f"ch{idx + 1}={value:.4f}" for idx, value in enumerate(channel_levels))
                     #     print(f"[{timestamp}] (silence, rms={chunk_rms:.5f}, {levels})")
                     if chunk_rms >= silence_rms_threshold:
+                        silence_frames_since_speech = 0
+                        silence_flush_sent = False
                         task = ChunkTask(
                             chunk_index=iteration,
                             timestamp=timestamp,
@@ -365,6 +386,26 @@ def live_transcribe_loop(
                             task=task,
                             drop_policy=drop_policy,
                         )
+                    else:
+                        silence_frames_since_speech += step_frames
+                        elapsed_silence_ms = int(silence_frames_since_speech * 1000 / sample_rate_hz)
+                        if (
+                            stitching_cfg.enabled
+                            and not silence_flush_sent
+                            and stitching_flush_on_silence_ms > 0
+                            and elapsed_silence_ms >= stitching_flush_on_silence_ms
+                        ):
+                            flush_task = FlushTask(
+                                chunk_index=iteration,
+                                timestamp=timestamp,
+                                captured_at=time.perf_counter(),
+                            )
+                            _enqueue_with_drop_oldest(
+                                chunk_queue=chunk_queue,
+                                task=flush_task,
+                                drop_policy=drop_policy,
+                            )
+                            silence_flush_sent = True
                     iteration += 1
                     if max_iterations is not None and iteration >= max_iterations:
                         return

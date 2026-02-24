@@ -113,6 +113,7 @@ Edit `configs/default.json` for:
 - `runtime.stitching.commit_lag_chunks`: number of chunks to wait before emitting text.
 - `runtime.stitching.overlap_guard_ms`: ignore segment endings too close to already committed boundaries.
 - `runtime.stitching.fuzzy_match_threshold`: overlap confidence threshold before trimming repeated prefix text.
+- `runtime.stitching.flush_on_silence_ms`: force-commit pending text after this much continuous silence.
 - `runtime.transcription_backend.mode`:
   - `chunk_cli`: per-chunk decode (faster, less context).
   - `rolling_context`: decode a rolling audio window with prompt memory (more stable, more latency).
@@ -123,5 +124,6 @@ For high-stability Chinese live translation, start with:
 
 - `stitching.enabled=true`
 - `stitching.commit_lag_chunks=1` or `2`
+- `stitching.flush_on_silence_ms=700` to `1200`
 - `transcription_backend.mode=rolling_context`
 - `transcription_backend.context_window_seconds=20` to `30`

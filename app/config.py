@@ -20,6 +20,7 @@ DEFAULT_RUNTIME_CONFIG: dict[str, Any] = {
         "commit_lag_chunks": 1,
         "overlap_guard_ms": 250,
         "fuzzy_match_threshold": 0.65,
+        "flush_on_silence_ms": 900,
     },
     "transcription_backend": {
         "mode": "chunk_cli",

@@ -67,6 +67,7 @@ def main() -> None:
             stitching_commit_lag_chunks=int(stitching_cfg.get("commit_lag_chunks", 1)),
             stitching_overlap_guard_ms=int(stitching_cfg.get("overlap_guard_ms", 250)),
             stitching_fuzzy_match_threshold=float(stitching_cfg.get("fuzzy_match_threshold", 0.65)),
+            stitching_flush_on_silence_ms=int(stitching_cfg.get("flush_on_silence_ms", 900)),
             transcription_backend=str(backend_cfg.get("mode", "chunk_cli")),
             context_window_seconds=float(backend_cfg.get("context_window_seconds", 20.0)),
             context_prompt_chars=int(backend_cfg.get("context_prompt_chars", 200)),
