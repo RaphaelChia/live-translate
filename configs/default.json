@@ -14,7 +14,7 @@
     "temp_dir": "tmp",
     "capture_test_wav": "tmp/capture_test.wav",
     "whisper_cpp_dir": "vendor/whisper.cpp",
-    "whisper_model": "models/ggml-medium.bin"
+    "whisper_model": "models/ggml-large-v3.bin"
   },
   "transcription": {
     "language": "zh",
@@ -25,6 +25,17 @@
     "max_queue_chunks": 6,
     "drop_policy": "drop_oldest",
     "inference_workers": 1,
-    "vad_enabled": true
+    "vad_enabled": true,
+    "stitching": {
+      "enabled": true,
+      "commit_lag_chunks": 1,
+      "overlap_guard_ms": 250,
+      "fuzzy_match_threshold": 0.65
+    },
+    "transcription_backend": {
+      "mode": "chunk_cli",
+      "context_window_seconds": 20.0,
+      "context_prompt_chars": 200
+    }
   }
 }

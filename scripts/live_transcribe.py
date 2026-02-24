@@ -25,6 +25,8 @@ def main() -> None:
     path_cfg = config["paths"]
     tx_cfg = config["transcription"]
     runtime_cfg = config.get("runtime", {})
+    stitching_cfg = runtime_cfg.get("stitching", {})
+    backend_cfg = runtime_cfg.get("transcription_backend", {})
 
     device_index = find_input_device_index(
         preferred_name=audio_cfg["preferred_input_device"],
@@ -61,6 +63,13 @@ def main() -> None:
             max_queue_chunks=int(runtime_cfg.get("max_queue_chunks", 6)),
             drop_policy=str(runtime_cfg.get("drop_policy", "drop_oldest")),
             inference_workers=int(runtime_cfg.get("inference_workers", 1)),
+            stitching_enabled=bool(stitching_cfg.get("enabled", True)),
+            stitching_commit_lag_chunks=int(stitching_cfg.get("commit_lag_chunks", 1)),
+            stitching_overlap_guard_ms=int(stitching_cfg.get("overlap_guard_ms", 250)),
+            stitching_fuzzy_match_threshold=float(stitching_cfg.get("fuzzy_match_threshold", 0.65)),
+            transcription_backend=str(backend_cfg.get("mode", "chunk_cli")),
+            context_window_seconds=float(backend_cfg.get("context_window_seconds", 20.0)),
+            context_prompt_chars=int(backend_cfg.get("context_prompt_chars", 200)),
         )
     except KeyboardInterrupt:
         print("\nStopped by user.")

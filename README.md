@@ -7,6 +7,7 @@ Near-real-time audio transcription and translation pipeline built on `whisper.cp
 - Captures audio from a selected input device.
 - Splits incoming audio into overlapping chunks.
 - Runs chunk transcription with `whisper.cpp`.
+- Stitches overlapping chunk results to reduce repeated boundary phrases.
 - Optionally translates output text (configured in `configs/default.json`).
 
 ## Project structure
@@ -89,6 +90,12 @@ Benchmark model latency:
 python -m scripts.benchmark_models
 ```
 
+Evaluate cross-chunk boundary duplication from saved logs:
+
+```bash
+python -m scripts.eval_boundary_stability --baseline tmp/baseline.log --candidate tmp/stable.log
+```
+
 ## Configuration
 
 Edit `configs/default.json` for:
@@ -97,3 +104,24 @@ Edit `configs/default.json` for:
 - sample rate / channels / chunk overlap
 - language and translation toggle (`transcription.language`, `transcription.translate`)
 - queue and worker tuning under `runtime`
+- boundary stitching under `runtime.stitching`
+- backend mode under `runtime.transcription_backend`
+
+### Stability-first runtime options
+
+- `runtime.stitching.enabled`: enables overlap-aware dedupe and delayed commit.
+- `runtime.stitching.commit_lag_chunks`: number of chunks to wait before emitting text.
+- `runtime.stitching.overlap_guard_ms`: ignore segment endings too close to already committed boundaries.
+- `runtime.stitching.fuzzy_match_threshold`: overlap confidence threshold before trimming repeated prefix text.
+- `runtime.transcription_backend.mode`:
+  - `chunk_cli`: per-chunk decode (faster, less context).
+  - `rolling_context`: decode a rolling audio window with prompt memory (more stable, more latency).
+- `runtime.transcription_backend.context_window_seconds`: rolling window size used by `rolling_context`.
+- `runtime.transcription_backend.context_prompt_chars`: prompt tail length fed into subsequent rolling decodes.
+
+For high-stability Chinese live translation, start with:
+
+- `stitching.enabled=true`
+- `stitching.commit_lag_chunks=1` or `2`
+- `transcription_backend.mode=rolling_context`
+- `transcription_backend.context_window_seconds=20` to `30`
